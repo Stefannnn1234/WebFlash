@@ -114,7 +114,7 @@ footer{background:var(--ink);color:#dfe4ff;padding:26px 0;font-size:16px}footer 
         <h1>Upload Arduino code from your browser</h1>
         <p class="lead">Write a sketch, plug in an ESP8266 or ESP32, press Upload. No Arduino IDE to install.</p>
         <a class="btn" href="https://codespaces.new/Stefannnn1234/WebFlash?quickstart=1">Open WebFlash</a>
-        <p class="fine">Free and open source. You need a GitHub account and Chrome or Edge.</p>
+        <p class="fine">Free and open source. You need a GitHub account and Chrome or Edge on a computer.</p>
       </div>
       <div id="demo" role="group" aria-label="Demo: pick a sketch to send it to the drawn board">
         <svg viewBox="0 0 640 600" aria-hidden="true" id="scene"></svg>
@@ -150,15 +150,15 @@ footer{background:var(--ink);color:#dfe4ff;padding:26px 0;font-size:16px}footer 
 </div></section>
 
 <section class="phone"><div class="in phoneGrid">
-  <div><h2>Your Android phone can do it too</h2>
-    <p>Connect the board to the phone with a USB-C cable and open WebFlash in Chrome. The phone powers the board, and there is no driver or app to install.</p>
-    <p class="no"><strong>On an iPhone or iPad</strong> you can write and check code but not upload it. Apple doesn’t let any browser there reach USB boards.</p></div>
+  <div><h2>Android phone support is coming soon</h2>
+    <p>The plan is to plug the board into your phone with a USB-C cable and upload from Chrome. Until then, use a computer.</p>
+    <p class="no"><strong>iPhones and iPads</strong> won’t be able to upload over USB. Apple doesn’t let any browser there reach USB boards.</p></div>
   <svg viewBox="0 0 440 420" aria-hidden="true" id="phoneArt"></svg>
 </div></section>
 
 <section class="chips"><div class="in">
   <h2>Look for one of these next to the USB socket</h2>
-  <p>Most ESP boards use one of these chips to talk over USB. WebFlash speaks to all of them directly from Android, and through the normal serial port on a computer.</p>
+  <p>Most ESP boards use one of these chips to talk over USB. WebFlash works with all of them through your computer’s normal serial port.</p>
   <div class="tray" id="tray"></div>
 </div></section>
 
@@ -183,8 +183,9 @@ const G = '#f3b72e', INK = '#10142b';
 
 // ---- browser check ----
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-$('warn').hidden = 'serial' in navigator || 'usb' in navigator;
-$('warn').textContent = apple ? 'iPhones and iPads can’t upload to USB boards in any browser. Use Chrome on an Android phone, or Chrome or Edge on a computer.' : 'This browser can’t reach USB boards. Open this page in Chrome or Edge.';
+const android = /Android/i.test(navigator.userAgent);
+$('warn').hidden = !apple && !android && ('serial' in navigator || 'usb' in navigator);
+$('warn').textContent = apple ? 'iPhones and iPads can’t upload to USB boards in any browser. Use Chrome or Edge on a computer.' : android ? 'Uploading from Android is coming soon. For now, use Chrome or Edge on a computer.' : 'This browser can’t reach USB boards. Open this page in Chrome or Edge.';
 
 // ---- copper: a bus of parallel traces that bends at 45 degrees, ending in vias ----
 for (const s of document.querySelectorAll('.copper')) {
@@ -279,7 +280,7 @@ $('phoneArt').innerHTML = `<path d="M150 372V392Q150 408 168 408H232Q250 408 250
  <text x="76" y="58" font-family="Petch" font-weight="700" font-size="17" fill="#fff">WebFlash</text>
  <rect x="76" y="84" width="148" height="34" fill="#1240e0"/><text x="150" y="106" text-anchor="middle" font-family="Figtree" font-weight="700" font-size="14" fill="#fff">Upload to board</text>
  ${[70, 110, 96, 24, 60, 124, 104, 24].map((w, i) => `<rect x="${i % 4 && i % 4 < 3 ? 90 : 76}" y="${138 + i * 19}" width="${w}" height="8" fill="${i % 4 === 0 ? '#1240e0' : '#c9d3f5'}"/>`).join('')}
- <rect x="62" y="298" width="176" height="40" fill="#e9eeff"/><text x="76" y="323" font-family="Figtree" font-weight="700" font-size="14" fill="#0a6b3b">Uploaded and running.</text>
+ <rect x="62" y="298" width="176" height="40" fill="#e9eeff"/><text x="76" y="323" font-family="Figtree" font-weight="700" font-size="14" fill="#1240e0">Coming soon</text>
  <rect x="138" y="364" width="24" height="16" rx="3" fill="#c9cede"/>
  <g><rect x="296" y="236" width="122" height="150" rx="9" fill="#1240e0"/>${many(7, (i) => `<rect x="${316 + i * 14}" y="241" width="8" height="11" fill="${G}"/><rect x="${316 + i * 14}" y="370" width="8" height="11" fill="${G}"/>`)}<rect x="284" y="294" width="36" height="36" rx="5" fill="#dfe3ef"/><rect x="338" y="266" width="68" height="92" rx="4" fill="#dfe3ef"/><circle cx="328" cy="278" r="12" fill="#fff" opacity=".45"/><circle cx="328" cy="278" r="5" fill="#fff"/></g>`;
 

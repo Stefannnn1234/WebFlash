@@ -248,10 +248,12 @@ async function build() {
 let port = null, direct = false, flashing = false;
 const android = /Android/i.test(navigator.userAgent);
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-const useDirect = !!navigator.usb && (android || !navigator.serial); // Android phones rarely offer USB boards through Web Serial
+const phone = android || apple; // uploading works from computers only for now
+const useDirect = !!navigator.usb && !navigator.serial;
 const noUsb = () => apple
-  ? 'iPhones and iPads don’t let any browser reach a USB board, Chrome included. You can write and check code here, then upload from an Android phone or a computer.'
-  : `This browser can’t reach USB, so it can only check code. Open this page in ${android ? 'Chrome' : 'Chrome or Edge'} to upload.`;
+  ? 'iPhones and iPads don’t let any browser reach a USB board, Chrome included. You can write and check code here, then upload from a computer.'
+  : android ? 'Uploading from Android is coming soon. For now you can write and check code here, then upload from Chrome or Edge on a computer.'
+  : 'This browser can’t reach USB, so it can only check code. Open this page in Chrome or Edge to upload.';
 const usbName = (p) => {
   const i = p.getInfo?.() || {}, v = i.usbVendorId;
   const n = { 0x1a86: 'CH340 / WCH', 0x10c4: 'CP210x', 0x0403: 'FTDI', 0x303a: 'Espressif native USB', 0x067b: 'Prolific' }[v];
@@ -260,6 +262,7 @@ const usbName = (p) => {
 function setPort(p, d = false) { port = p; direct = d; $('portState').textContent = p ? `Connected through ${usbName(p)}${d ? ', no driver' : ''}` : 'No board connected yet'; }
 const cancelled = (e) => e.name === 'NotFoundError' ? new Error('No port was chosen. If the list was empty: use a USB cable that carries data, try another socket, or try “USB without a driver” at the bottom.') : e;
 async function pickPort() {
+  if (phone) throw new Error(noUsb());
   if (useDirect) return pickDirect();
   if (!navigator.serial) throw new Error(noUsb());
   try { const p = await navigator.serial.requestPort(); await stopMonitor(); setPort(p); } catch (e) { throw cancelled(e); }
@@ -269,6 +272,7 @@ async function pickDirect() {
   try { const p = await requestUsb(); await stopMonitor(); setPort(p, true); } catch (e) { throw cancelled(e); }
 }
 async function havePort() {
+  if (phone) throw new Error(noUsb());
   if (port) return;
   const known = useDirect ? await knownUsb() : navigator.serial ? await navigator.serial.getPorts() : [];
   if (known.length === 1) setPort(known[0], useDirect); else await pickPort();
@@ -282,7 +286,7 @@ const family = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '').match(/^(esp8266
 async function withLoader(job) {
   await stopMonitor();
   flashing = true;
-  const awake = await navigator.wakeLock?.request('screen').catch(() => null); // a sleeping phone would cut the upload
+  const awake = await navigator.wakeLock?.request('screen').catch(() => null); // a sleeping computer would cut the upload
   const transport = new Transport(port, false);
   let partial = '';
   const terminal = {
@@ -444,8 +448,8 @@ async function watchSetup() {
     await sleep(3000);
   }
 }
-$('browser').hidden = !!(navigator.serial || navigator.usb);
+$('browser').hidden = !phone && !!(navigator.serial || navigator.usb);
 $('browser').textContent = noUsb();
-$('pickUsb').hidden = useDirect || !navigator.usb;
+$('pickUsb').hidden = phone || useDirect || !navigator.usb;
 guard(() => loadList(prefs.get('sketch')))();
 guard(watchSetup)();

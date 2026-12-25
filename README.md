@@ -16,7 +16,7 @@ Write Arduino code in your browser and upload it to an **ESP8266 or ESP32** over
 
 ## What you need
 
-- **Chrome or Edge on a computer**, or **Chrome on an Android phone or tablet**. Firefox 151 or newer has the needed feature too, but hasn't been tested. Safari can't upload.
+- **Chrome or Edge on a computer.** Firefox 151 or newer has the needed feature too, but hasn't been tested. Safari can't upload.
 - A free GitHub account
 - An ESP8266 or ESP32 and a USB cable that carries data
 
@@ -29,11 +29,11 @@ Write Arduino code in your browser and upload it to an **ESP8266 or ESP32** over
 
 Use the same button next time to continue with your sketches.
 
-## From a phone
+## Phones
 
-**Android** (new, tell us how it goes on your board): connect the board with a USB-C cable, open WebFlash in Chrome and press **Upload to board**. The phone powers the board and no driver is needed. It works with CH340, CP210x and FTDI chips, and with boards that have native USB. A board with a micro-USB socket needs a USB-C to micro-USB cable or an OTG adapter. If a USB-C board gets no power from a C-to-C cable, use an OTG adapter with a normal USB-A cable. Keep the screen on during the upload.
+**Android support is coming soon.** For now you can write and check code on a phone, and upload from a computer.
 
-**iPhone and iPad:** you can write and check code, but not upload. Apple doesn't let any browser there reach USB boards, and that includes Chrome.
+iPhones and iPads won't be able to upload over USB, because Apple doesn't let any browser there reach USB boards.
 
 ## Cost and privacy
 

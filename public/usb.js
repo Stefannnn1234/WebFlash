@@ -1,4 +1,4 @@
-// Serial ports over WebUSB, for Android phones and for computers without a driver.
+// Serial ports over WebUSB, for computers without a driver.
 // Each class looks like a Web Serial port, so the rest of the app does not care which one it gets.
 import { WebUSBSerialPort } from '/vendor/esptool.js';
 

@@ -16,15 +16,16 @@ def run(pw, chip, board, build, dark=False):
     lab = p.evaluate("f=>[...document.querySelectorAll('#boardlist option')].find(o=>o.value.endsWith('('+f+')')).value", board)
     p.fill('#board', lab); p.dispatch_event('#board', 'change'); p.wait_for_timeout(1500)
     return b, p, errs
-def phone(pw, usb):
+def direct(pw, usb):
     b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None)
-    c = b.new_context(**pw.devices['Pixel 7']); p = c.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
+    c = b.new_context(viewport={'width': 1280, 'height': 800}); p = c.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
     p.expose_function('__md5py', lambda s: hashlib.md5(base64.b64decode(s)).hexdigest())
     p.add_init_script(f"window.__CHIP='esp32';window.__USB='{usb}';window.__md5=(d)=>window.__md5py(btoa(Array.from(d,c=>String.fromCharCode(c)).join('')))")
     p.add_init_script(path=os.path.join(os.path.dirname(__file__), 'fake-chip.js'))
     p.goto(URL); p.wait_for_function("document.querySelectorAll('#boardlist option').length>100&&document.querySelector('#sketch').value"); p.select_option('#sketch', 'Blink')
     p.evaluate("()=>{const o=[...document.querySelectorAll('#boardlist option')].find(o=>o.value.endsWith('(esp32)'));const i=document.querySelector('#board');i.value=o.value;i.dispatchEvent(new Event('change'))}"); p.wait_for_timeout(1500)
     done = "document.querySelector('#notice').className&&!document.querySelector('#notice').hidden"
+    p.evaluate("document.querySelector('#pickUsb').click()"); p.wait_for_timeout(300)
     for n in (1, 2):
         p.click('#upload'); p.wait_for_timeout(300); p.wait_for_function(done, timeout=180000); p.wait_for_timeout(800)
         if 'Uploaded' not in p.inner_text('#notice'): print(p.inner_text('#notice'), p.inner_text('#out')[-1500:], errs); sys.exit(1)
@@ -33,8 +34,14 @@ def phone(pw, usb):
     assert 'Hello from the browser!' in p.inner_text('#mon')
     p.fill('#sendText', 'ping'); p.press('#sendText', 'Enter'); p.wait_for_timeout(200); assert p.evaluate('__chip.sent') == 'ping\n'
     p.click('#monBtn'); p.wait_for_timeout(400); assert p.evaluate('__chip.claimed.size') == 0
-    print('phone', usb, 'ok; bauds', p.evaluate('__chip.bauds'), 'width', p.evaluate('document.documentElement.scrollWidth'), errs)
-    if SHOT and usb == 'cp210x': p.evaluate('scrollTo(0,0)'); p.screenshot(path=f'{SHOT}/phone.png')
+    print('no driver', usb, 'ok; bauds', p.evaluate('__chip.bauds'), 'width', p.evaluate('document.documentElement.scrollWidth'), errs)
+    b.close()
+def android(pw):
+    b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None); d = dict(pw.devices['Pixel 7']); d.pop('default_browser_type', None); p = b.new_context(**d).new_page()
+    p.goto(URL); p.wait_for_function("document.querySelectorAll('#boardlist option').length>100"); p.wait_for_timeout(1000)
+    assert 'coming soon' in p.inner_text('#browser') and p.is_hidden('#pickUsb')
+    p.click('#upload'); p.wait_for_selector('#notice.bad'); print('android:', p.inner_text('#notice'))
+    if SHOT: p.screenshot(path=f'{SHOT}/phone.png')
     b.close()
 def main():
     with sync_playwright() as pw:
@@ -65,5 +72,6 @@ def main():
                 if SHOT: p.screenshot(path=f'{SHOT}/error.png')
                 p.evaluate("()=>{document.querySelector('.CodeMirror').CodeMirror.undo()}"); p.wait_for_timeout(1500)
             print('  page errors:', errs); b.close()
-        for usb in ('cp210x', 'ftdi', 'cdc', 'jtag', 'ch340'): phone(pw, usb)
+        for usb in ('cp210x', 'ftdi', 'cdc', 'jtag', 'ch340'): direct(pw, usb)
+        android(pw)
 main()

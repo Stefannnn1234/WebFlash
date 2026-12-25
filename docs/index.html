@@ -93,6 +93,20 @@ a{color:inherit;text-underline-offset:4px}
 .end li::before{content:"";position:absolute;left:0;top:19px;width:18px;height:18px;border-radius:50%;border:5px solid var(--gold);background:var(--mask)}
 footer{background:var(--ink);color:#dfe4ff;padding:26px 0;font-size:16px}footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}footer span{margin-right:auto}
 
+/* signals running along the copper */
+.sig{fill:none;stroke:#8fb0ff;stroke-width:5;stroke-linecap:round;stroke-dasharray:46 2400;stroke-dashoffset:46;animation:sig 7s linear infinite}
+@keyframes sig{0%{stroke-dashoffset:46}38%,100%{stroke-dashoffset:-1300}}
+/* the three steps play once, in order, when they come into view */
+.steps .plug,.steps .bulb,.steps .rays,.steps .spark,.steps .glowbig,.steps .cursor{transition:transform .7s cubic-bezier(.3,1.3,.5,1),opacity .5s,fill .4s}
+.wait .plug{transform:translateX(-46px)}.wait .spark,.wait .rays,.wait .glowbig{opacity:0}.wait .bulb{fill:#9aa6cf}.wait .cursor{transform:translate(70px,60px);opacity:0}
+.steps .cursor{transition-delay:.1s}.steps .plug{transition-delay:.7s}.steps .spark{transition-delay:1.2s}.steps .bulb{transition-delay:1.8s}.steps .glowbig,.steps .rays{transition-delay:1.9s}
+/* chips flex their pins under the pointer */
+.tray svg .body{transition:transform .25s}.tray div:hover .body{transform:translateY(-9px)}
+#leds{touch-action:auto}#leds.draw{touch-action:none;cursor:crosshair}
+#paint{position:absolute;left:57.2%;top:91.6%;width:41.6%;display:flex;gap:6px;justify-content:space-between}
+#paint[hidden]{display:none}
+#paint button{flex:1;height:34px;border:3px solid transparent;cursor:pointer;padding:0;font:650 14px Figtree,sans-serif}
+#paint button[aria-pressed=true]{border-color:#fff}
 @media(max-width:900px){
  .heroGrid,.appGrid,.phoneGrid,.endGrid{grid-template-columns:minmax(0,1fr)}
  #demo{justify-self:center}.card pre{font-size:clamp(10.5px,2.7vw,15px)}
@@ -100,7 +114,8 @@ footer{background:var(--ink);color:#dfe4ff;padding:26px 0;font-size:16px}footer 
  .shot{width:135vw}.tray{grid-template-columns:repeat(2,minmax(0,1fr))}.app dl{margin-bottom:8px}
  .phoneGrid svg{max-width:420px}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:560px){#demo{margin-top:46px}.card{top:auto;bottom:53.5%;width:100%}.tabs button{font-size:15px;flex:1 1 auto}#paint{left:0;width:100%;top:97%}#paint button{height:44px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sig{display:none}.steps *,.tray *{transition:none!important}}
 </style>
 </head>
 <body>
@@ -119,6 +134,7 @@ footer{background:var(--ink);color:#dfe4ff;padding:26px 0;font-size:16px}footer 
       <div id="demo" role="group" aria-label="Demo: pick a sketch to send it to the drawn board">
         <svg viewBox="0 0 640 600" aria-hidden="true" id="scene"></svg>
         <canvas id="leds" width="16" height="16" aria-hidden="true"></canvas>
+        <div id="paint" hidden></div>
         <div class="card">
           <div class="tabs" id="tabs"></div>
           <pre id="snip"></pre>
@@ -192,6 +208,9 @@ for (const s of document.querySelectorAll('.copper')) {
   s.setAttribute('viewBox', '0 0 1440 800'); s.setAttribute('preserveAspectRatio', 'xMidYMid slice');
   const bus = (x, y, n, a, b, c) => many(n, (i) => { const o = i * 16, X = x + a - o * .41, Y = y + o; const ex = X + b + c, ey = Y - b; return `<path d="M${x} ${Y}H${X}L${X + b} ${ey}H${ex}"/><circle cx="${ex + 7}" cy="${ey}" r="7"/>`; });
   s.innerHTML = `<g fill="none" stroke="#0b2bab" stroke-width="5">${bus(-10, 690, 7, 250, 150, 330)}${bus(560, 120, 5, 330, 90, 420)}${bus(860, 760, 6, 200, 210, 260)}${bus(-10, 170, 4, 120, 110, 260)}</g>`;
+  // a few of the traces carry a signal
+  const tr = [...s.querySelectorAll('path')];
+  [2, 9, 14, 20].forEach((n, i) => { const c = tr[n].cloneNode(); c.setAttribute('class', 'sig'); c.style.animationDelay = i * 1.7 + 's'; s.append(c); });
 }
 
 // ---- drawn parts ----
@@ -229,7 +248,12 @@ const demos = {
   }, px: (x, y) => { const h = heat[y * N + x]; return [Math.min(1, h * 2.4) * 255, Math.max(0, h * 1.9 - .55) * 230, Math.max(0, h * 2 - 1.5) * 200]; } },
   Heart: { code: '<b>void</b> loop() {\n  drawHeart(CRGB::Red);\n  FastLED.setBrightness(beatsin8(<i>70</i>));\n  FastLED.show();\n}', px: (x, y, t) => { const b = .4 + .6 * Math.pow(Math.abs(Math.sin(t * 3.6)), 3); return heart[y - 3]?.[x - 3] === '1' ? [255 * b, 30 * b, 70 * b] : [0, 0, 0]; } },
   Text: { code: '<b>void</b> loop() {\n  drawText(<i>"HELLO!"</i>, x--);\n  FastLED.show();\n  delay(<i>100</i>);\n}', px: (x, y, t) => { const c = cols[x + Math.floor(t * 10) % (cols.length + N) - N + 1], r = Math.floor((y - 3) / 2); return c?.[r] && y >= 3 && r < 5 ? [90, 220, 255] : [0, 0, 0]; } },
+  Draw: { code: '<b>void</b> loop() {\n  <i>// draw on the panel below</i>\n  showPixels(myDrawing);\n  FastLED.show();\n}', px: (x, y) => art[y * N + x] },
 };
+const INKS = ['#ff3b5c', '#ffb400', '#3fe07f', '#37b6ff', '#ffffff'], rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const FACE = { 5: [4, 5, 10, 11], 6: [4, 5, 10, 11], 10: [3, 12], 11: [4, 11], 12: [5, 6, 7, 8, 9, 10] };
+const art = Array.from({ length: N * N }, (_, i) => FACE[i / N | 0]?.includes(i % N) ? rgb(INKS[1]) : [0, 0, 0]);
+let ink = INKS[3];
 let run = 'Rainbow', pick = 'Rainbow', sending = 0, last = 0, seen = true, dim = 1;
 function size() { const w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio)); if (cv.width !== w && w) cv.width = cv.height = w; }
 const small = Object.assign(document.createElement('canvas'), { width: N, height: N }), sx = small.getContext('2d'), img = sx.createImageData(N, N);
@@ -259,20 +283,26 @@ function draw(now) {
 }
 function loop(now) { if (seen && now - last > 40) { last = now; draw(now); } if (!calm || sending) requestAnimationFrame(loop); }
 const start = () => { if (!sending) { sending = performance.now(); if (calm) requestAnimationFrame(loop); } };
-function choose(k) { if (sending) return; pick = k; $('snip').innerHTML = demos[k].code; for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.textContent === k); }
+function choose(k) { if (sending) return; pick = k; $('paint').hidden = k !== 'Draw'; $('leds').classList.toggle('draw', k === 'Draw'); $('snip').innerHTML = demos[k].code; for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.textContent === k); }
 $('tabs').innerHTML = Object.keys(demos).map((k) => `<button>${k}</button>`).join('');
 $('tabs').onclick = (e) => { if (e.target.tagName === 'BUTTON') { choose(e.target.textContent); start(); } };
 $('send').onclick = start;
 choose('Rainbow');
+$('paint').innerHTML = INKS.map((c, i) => `<button style="background:${c}" aria-label="${['Red', 'Yellow', 'Green', 'Blue', 'White'][i]}" aria-pressed="${c === ink}" data-c="${c}"></button>`).join('') + '<button style="background:#10142b;color:#fff;flex:1.6">Clear</button>';
+$('paint').onclick = (e) => { const c = e.target.dataset.c; if (c) { ink = c; for (const b of $('paint').children) b.setAttribute('aria-pressed', b === e.target); } else if (e.target.tagName === 'BUTTON') art.fill([0, 0, 0]); if (calm) draw(1400); };
+const dot = (e) => { if (run !== 'Draw' || pick !== 'Draw' || !e.buttons) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * N | 0, y = (e.clientY - r.top) / r.height * N | 0; if (x >= 0 && y >= 0 && x < N && y < N) art[y * N + x] = rgb(ink); if (calm) draw(1400); };
+cv.onpointerdown = cv.onpointermove = dot;
 const watch = new IntersectionObserver((e) => { seen = e[0].isIntersecting; }); watch.observe($('demo'));
 if (calm) draw(1400); else requestAnimationFrame(loop);
 
 // ---- step pictures; one trace runs through all three ----
 const pad = (x, y, r = 11) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${G}" stroke-width="7"/>`;
 const T = `fill="none" stroke="${G}" stroke-width="7"`;
-$('s1').innerHTML = `<path d="M0 180H60L90 150H340" ${T} /><rect x="20" y="10" width="236" height="150" rx="10" fill="#1240e0"/><rect x="30" y="34" width="216" height="116" fill="#fff"/><circle cx="36" cy="22" r="4" fill="#fff"/><circle cx="50" cy="22" r="4" fill="#fff"/><circle cx="64" cy="22" r="4" fill="#fff"/><rect x="46" y="52" width="92" height="9" fill="#1240e0"/><rect x="58" y="72" width="140" height="9" fill="#c9d3f5"/><rect x="58" y="92" width="104" height="9" fill="#c9d3f5"/><rect x="46" y="112" width="24" height="9" fill="#1240e0"/><rect x="176" y="112" width="56" height="26" fill="${G}"/>${pad(300, 150)}`;
-$('s2').innerHTML = `<path d="M-60 150H40" ${T}/><path d="M250 150H400" ${T}/><path d="M34 150H92" stroke="#10142b" stroke-width="16"/><rect x="80" y="128" width="52" height="44" rx="6" fill="#10142b"/><rect x="132" y="138" width="24" height="24" rx="5" fill="#c9cede"/><g><rect x="184" y="84" width="104" height="132" rx="8" fill="#1240e0"/><rect x="172" y="132" width="34" height="36" rx="5" fill="#c9cede"/>${many(6, (i) => `<rect x="${212 + i * 12}" y="89" width="7" height="10" fill="${G}"/><rect x="${212 + i * 12}" y="201" width="7" height="10" fill="${G}"/>`)}<rect x="222" y="110" width="56" height="80" rx="3" fill="#dfe3ef"/></g><path d="M160 116l8-14M168 188l-8 14" stroke="${G}" stroke-width="7"/>`;
-$('s3').innerHTML = `<path d="M-60 150H60L90 120H112" ${T}/>${pad(122, 120)}<circle cx="236" cy="104" r="92" fill="#e9eeff"/><circle cx="236" cy="104" r="62" fill="#c9d6ff"/><path d="M206 92a30 30 0 0 1 60 0v34h-60z" fill="#1240e0"/><rect x="198" y="126" width="76" height="13" fill="#0b2bab"/><path d="M218 139v44M254 139v58" stroke="#8d95b3" stroke-width="7"/><path d="M220 94a17 17 0 0 1 14-15" fill="none" stroke="#fff" stroke-width="6"/>${many(8, (i) => { const a = Math.PI * (1 + i / 7); const c = Math.cos(a), s = Math.sin(a); return `<path d="M${236 + c * 74} ${96 + s * 74}L${236 + c * 90} ${96 + s * 90}" stroke="${G}" stroke-width="7"/>`; })}`;
+$('s1').innerHTML = `<path d="M0 180H60L90 150H340" ${T} /><rect x="20" y="10" width="236" height="150" rx="10" fill="#1240e0"/><rect x="30" y="34" width="216" height="116" fill="#fff"/><circle cx="36" cy="22" r="4" fill="#fff"/><circle cx="50" cy="22" r="4" fill="#fff"/><circle cx="64" cy="22" r="4" fill="#fff"/><rect x="46" y="52" width="92" height="9" fill="#1240e0"/><rect x="58" y="72" width="140" height="9" fill="#c9d3f5"/><rect x="58" y="92" width="104" height="9" fill="#c9d3f5"/><rect x="46" y="112" width="24" height="9" fill="#1240e0"/><rect x="176" y="112" width="56" height="26" fill="${G}"/>${pad(300, 150)}<path class="cursor" d="M206 122l0 34 8-8 7 15 8-4-7-14h12z" fill="#10142b" stroke="#fff" stroke-width="3"/>`;
+$('s2').innerHTML = `<path d="M-60 150H40" ${T}/><path d="M250 150H400" ${T}/><g class="plug"><path d="M-20 150H92" stroke="#10142b" stroke-width="16"/><rect x="80" y="128" width="52" height="44" rx="6" fill="#10142b"/><rect x="132" y="138" width="30" height="24" rx="5" fill="#c9cede"/></g><g><rect x="184" y="84" width="104" height="132" rx="8" fill="#1240e0"/><rect x="172" y="132" width="34" height="36" rx="5" fill="#c9cede"/>${many(6, (i) => `<rect x="${212 + i * 12}" y="89" width="7" height="10" fill="${G}"/><rect x="${212 + i * 12}" y="201" width="7" height="10" fill="${G}"/>`)}<rect x="222" y="110" width="56" height="80" rx="3" fill="#dfe3ef"/></g><path class="spark" d="M160 120l-8-16M160 182l-8 16" stroke="${G}" stroke-width="7"/>`;
+$('s3').innerHTML = `<path d="M-60 150H60L90 120H112" ${T}/>${pad(122, 120)}<g class="glowbig"><circle cx="236" cy="104" r="92" fill="#e9eeff"/><circle cx="236" cy="104" r="62" fill="#c9d6ff"/></g><path class="bulb" fill="#1240e0" d="M206 92a30 30 0 0 1 60 0v34h-60z"/><rect x="198" y="126" width="76" height="13" fill="#0b2bab"/><path d="M218 139v44M254 139v58" stroke="#8d95b3" stroke-width="7"/><path d="M220 94a17 17 0 0 1 14-15" fill="none" stroke="#fff" stroke-width="6"/><g class="rays">${many(8, (i) => { const a = Math.PI * (1 + i / 7); const c = Math.cos(a), s = Math.sin(a); return `<path d="M${236 + c * 74} ${96 + s * 74}L${236 + c * 90} ${96 + s * 90}" stroke="${G}" stroke-width="7"/>`; })}</g>`;
+const stepBox = document.querySelector('.steps ol');
+if (!calm) { stepBox.classList.add('wait'); const o = new IntersectionObserver((e) => { if (e[0].isIntersecting) { stepBox.classList.remove('wait'); o.disconnect(); } }, { threshold: .15 }); o.observe(stepBox); setTimeout(() => stepBox.getBoundingClientRect().top < innerHeight * .5 && stepBox.classList.remove('wait'), 500); }
 
 // ---- phone ----
 $('phoneArt').innerHTML = `<path d="M150 372V392Q150 408 168 408H232Q250 408 250 390V330Q250 312 268 312H290" fill="none" stroke="#10142b" stroke-width="13"/>
@@ -285,7 +315,7 @@ $('phoneArt').innerHTML = `<path d="M150 372V392Q150 408 168 408H232Q250 408 250
  <g><rect x="296" y="236" width="122" height="150" rx="9" fill="#1240e0"/>${many(7, (i) => `<rect x="${316 + i * 14}" y="241" width="8" height="11" fill="${G}"/><rect x="${316 + i * 14}" y="370" width="8" height="11" fill="${G}"/>`)}<rect x="284" y="294" width="36" height="36" rx="5" fill="#dfe3ef"/><rect x="338" y="266" width="68" height="92" rx="4" fill="#dfe3ef"/><circle cx="328" cy="278" r="12" fill="#fff" opacity=".45"/><circle cx="328" cy="278" r="5" fill="#fff"/></g>`;
 
 // ---- USB chips ----
-$('tray').innerHTML = [['CH340', 'Most low-cost boards', 8], ['CP2102', 'Many ESP32 DevKits', 7], ['FT232', 'Often on older boards', 8], ['ESP32-S3', 'USB built into S2, S3 and C3', 9]].map(([n, d, p]) => `<div><svg viewBox="0 0 240 200" role="img" aria-label="${n} chip">${many(p, (i) => { const x = 38 + i * (164 / (p - 1)) - 7; return `<rect x="${x}" y="8" width="14" height="184" fill="${G}"/>`; })}<rect x="16" y="32" width="208" height="136" rx="5" fill="#10142b"/><circle cx="38" cy="146" r="8" fill="#2b3154"/><text x="120" y="${111}" text-anchor="middle" font-family="Petch" font-weight="700" font-size="${n.length > 6 ? 36 : 44}" fill="#fff">${n}</text></svg><p style="margin-top:12px;font-weight:600">${d}</p></div>`).join('');
+$('tray').innerHTML = [['CH340', 'Most low-cost boards', 8], ['CP2102', 'Many ESP32 DevKits', 7], ['FT232', 'Often on older boards', 8], ['ESP32-S3', 'USB built into S2, S3 and C3', 9]].map(([n, d, p]) => `<div><svg viewBox="0 0 240 200" role="img" aria-label="${n} chip">${many(p, (i) => { const x = 38 + i * (164 / (p - 1)) - 7; return `<rect x="${x}" y="8" width="14" height="184" fill="${G}"/>`; })}<g class="body"><rect x="16" y="32" width="208" height="136" rx="5" fill="#10142b"/><circle cx="38" cy="146" r="8" fill="#2b3154"/><text x="120" y="${111}" text-anchor="middle" font-family="Petch" font-weight="700" font-size="${n.length > 6 ? 36 : 44}" fill="#fff">${n}</text></g></svg><p style="margin-top:12px;font-weight:600">${d}</p></div>`).join('');
 }
 </script>
 </body>

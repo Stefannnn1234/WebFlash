@@ -63,4 +63,6 @@ On Linux with Node 22.2 or newer: `npm ci && npm start`, then open http://localh
 
 [MIT](LICENSE). WebFlash uses [esptool-js](https://github.com/espressif/esptool-js) (Apache 2.0) and [CodeMirror](https://codemirror.net/5/) (MIT), and the Chakra Petch and Figtree fonts ([OFL](docs/fonts/LICENSE.txt)). It downloads [arduino-cli](https://github.com/arduino/arduino-cli) and the [ESP8266](https://github.com/esp8266/Arduino) and [ESP32](https://github.com/espressif/arduino-esp32) Arduino cores, which have their own licenses.
 
-WebFlash is an independent project, not affiliated with Arduino, Espressif or GitHub.
+## Trademarks
+
+WebFlash is an independent, unofficial project. It is not affiliated with, sponsored by or endorsed by Arduino, Espressif, GitHub, Google, Apple or any other company named here. All product names and trademarks belong to their respective owners and are used only to say what WebFlash works with. See [NOTICE.md](NOTICE.md) for the full text and third-party licenses.

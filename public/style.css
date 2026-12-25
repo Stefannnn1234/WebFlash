@@ -52,4 +52,5 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--bg);colo
 .CodeMirror-dialog{background:var(--soft);color:var(--ink)}
 .cm-s-default .cm-keyword,.cm-s-default .cm-type,.cm-s-default .cm-variable-3{color:light-dark(#1240e0,#8aa3ff)}.cm-s-default .cm-comment{color:light-dark(#57607f,#8e99bd)}.cm-s-default .cm-string{color:light-dark(#a3215d,#ff9cc6)}.cm-s-default .cm-number,.cm-s-default .cm-atom{color:light-dark(#8a4b00,#ffc27a)}.cm-s-default .cm-meta{color:light-dark(#0a6b3b,#6fdca2)}.cm-s-default .cm-def,.cm-s-default .cm-variable-2{color:inherit}
 .CodeMirror .bad{background:light-dark(#ffdfe1,#4a1720)}
+#legal{flex:1 1 100%;margin:0;font-size:13px;color:var(--dim)}#legal a{color:inherit}
 @media(max-width:820px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr)}#editor{height:55vh;flex:none}#side{border-left:0;border-top:1px solid var(--line);height:60vh}#bar .gap{display:none}.grow{flex:1 1 100%}#upload,#verify{flex:1 1 44%}button,select,input:not([type=checkbox]):not([type=file]){min-height:44px;font-size:16px}header{gap:8px;background-image:none}header .gap{display:none}footer .gap{display:none}}

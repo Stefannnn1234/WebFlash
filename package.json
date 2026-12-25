@@ -1,0 +1,9 @@
+{
+  "name": "webflash",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Write, compile and upload Arduino code to an ESP8266 or ESP32 from the browser",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "codemirror": "5.65.18", "esptool-js": "0.8.0" }
+}

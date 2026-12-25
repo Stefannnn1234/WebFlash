@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebFlash</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/vendor/cm.css">
+<link rel="stylesheet" href="/vendor/dialog.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"><h1>WebFlash</h1></div>
+  <label>Sketch
+    <select id="sketch"></select></label>
+  <button id="menuBtn" aria-haspopup="menu" aria-expanded="false">File</button>
+  <div id="menu" role="menu" hidden>
+    <button role="menuitem" data-do="new">New sketch</button>
+    <button role="menuitem" data-do="open">Open a file from this device</button>
+    <button role="menuitem" data-do="addfile">Add a .h or .cpp file</button>
+    <button role="menuitem" data-do="rename">Rename sketch</button>
+    <button role="menuitem" data-do="download">Download this file</button>
+    <button role="menuitem" data-do="bin">Download last build (.bin)</button>
+    <button role="menuitem" data-do="backup">Back up all sketches to GitHub</button>
+    <button role="menuitem" data-do="delete">Delete sketch</button>
+  </div>
+  <button id="libsBtn">Libraries</button>
+  <span id="saved" role="status"></span>
+</header>
+
+<section id="bar">
+  <label class="grow">Board
+    <input id="board" list="boardlist" autocomplete="off" placeholder="Search 450 boards"><datalist id="boardlist"></datalist></label>
+  <button id="detect">Detect chip</button>
+  <button id="optBtn" aria-expanded="false">Board options</button>
+  <span class="gap"></span>
+  <button id="verify">Check code</button>
+  <button id="upload" class="go">Upload to board</button>
+</section>
+<section id="opts" hidden></section>
+
+<div id="notice" hidden></div>
+<div id="progress" hidden><div id="fill"></div><span id="ptext"></span></div>
+
+<main>
+  <section id="code">
+    <nav id="tabs" aria-label="Files"></nav>
+    <div id="editor"></div>
+  </section>
+  <section id="side">
+    <nav class="tabs" aria-label="Panels">
+      <button id="tabOut" aria-pressed="true">Output</button>
+      <button id="tabMon" aria-pressed="false">Serial monitor</button>
+      <span class="gap"></span>
+      <button id="clear">Clear</button>
+    </nav>
+    <div id="paneOut"><div id="hint"></div><pre id="out" tabindex="0"></pre></div>
+    <div id="paneMon" hidden>
+      <div class="row">
+        <button id="monBtn">Start</button>
+        <label>Baud <select id="baud"></select></label>
+        <button id="reset">Restart board</button>
+        <label class="chk"><input type="checkbox" id="stamp"> Time</label>
+        <label class="chk"><input type="checkbox" id="follow" checked> Follow</label>
+      </div>
+      <pre id="mon" tabindex="0"></pre>
+      <form id="sendForm" class="row">
+        <input id="sendText" aria-label="Text to send" placeholder="Send text to the board" autocomplete="off">
+        <select id="eol" aria-label="Line ending"><option value="&#10;">New line</option><option value="&#13;&#10;">CR + LF</option><option value="&#13;">CR</option><option value="">None</option></select>
+        <button>Send</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="portState">No board connected yet</span>
+  <button id="pick">Choose USB port</button>
+  <button id="pickUsb">CH340 without a driver</button>
+  <span class="gap"></span>
+  <label>Upload speed <select id="speed"><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></label>
+  <label class="chk"><input type="checkbox" id="erase"> Erase whole chip first</label>
+</footer>
+
+<dialog id="ask"><form method="dialog"><h2 id="askTitle"></h2><p id="askText"></p><input id="askInput" autocomplete="off"><p class="btns"><button value="no" type="button" id="askNo">Cancel</button><button value="yes" class="go" id="askYes">OK</button></p></form></dialog>
+<dialog id="libs">
+  <div class="dhead"><h2>Libraries</h2><button id="libsClose">Close</button></div>
+  <form id="libForm" class="row"><input id="libQ" aria-label="Library name or GitHub link" placeholder="FastLED, or a github.com link" autocomplete="off"><button class="go">Search</button></form>
+  <p id="libMsg" role="status"></p>
+  <div id="libList"></div>
+</dialog>
+<input type="file" id="file" accept=".ino,.h,.hpp,.c,.cpp,.S" multiple hidden>
+
+<script src="/vendor/cm.js"></script><script src="/vendor/clike.js"></script>
+<script src="/vendor/matchbrackets.js"></script><script src="/vendor/closebrackets.js"></script>
+<script src="/vendor/comment.js"></script><script src="/vendor/dialog.js"></script>
+<script src="/vendor/searchcursor.js"></script><script src="/vendor/search.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

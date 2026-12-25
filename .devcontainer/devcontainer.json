@@ -1,0 +1,12 @@
+{
+  "name": "WebFlash",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "hostRequirements": { "cpus": 2 },
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "WebFlash", "onAutoForward": "openBrowser", "visibility": "private" }
+  },
+  "postCreateCommand": "npm ci",
+  "postStartCommand": "nohup bash -c 'setsid node server.js >> server.log 2>&1 &' ; sleep 1",
+  "customizations": { "codespaces": { "openFiles": ["README.md"] } }
+}

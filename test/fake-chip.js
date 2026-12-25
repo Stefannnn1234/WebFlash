@@ -5,7 +5,7 @@
   const MAGIC = { esp32: 0x00f01d83, esp8266: 0xfff0c101 }[kind];
   const W0 = { esp32: 0x3ff42080, esp8266: 0x60000240 }[kind];
   const chip = window.__chip = { flash: {}, writes: [], erased: false, baud: 0, sent: '', opens: 0, stub: false };
-  let ctrl, dl = false, rx = [], inPkt = false, esc = false, deflate = null, tick, dtr = false, rts = false;
+  let ctrl, dl = false, rx = [], inPkt = false, esc = false, deflate = null, tick, dtr = false, rts = false, armed = false;
   const out = (a) => { try { ctrl?.enqueue(Uint8Array.from(a)); } catch {} };
   const slip = (d) => [0xc0, ...[...d].flatMap((b) => (b === 0xc0 ? [0xdb, 0xdc] : b === 0xdb ? [0xdb, 0xdd] : [b])), 0xc0];
   const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
@@ -58,9 +58,45 @@
     async setSignals(s) {
       const was = rts && !dtr;
       if ('dataTerminalReady' in s) dtr = s.dataTerminalReady; if ('requestToSend' in s) rts = s.requestToSend;
+      // Native USB has no such circuit: DTR alone arms download mode for the next reset.
+      if (window.__USB === 'jtag') { if (dtr && !rts) armed = true; if (!was && rts && !dtr) { dl = armed; armed = false; chip.stub = false; } return; }
       if (was && !(rts && !dtr)) { dl = dtr && !rts; chip.stub = false; }
     },
     addEventListener() {},
   };
+  if (window.__USB) {
+    // The same chip behind a USB bridge, as Android sees it: raw transfers instead of a serial port.
+    const type = window.__USB, ids = { cp210x: [0x10c4, 0xea60], ftdi: [0x0403, 0x6001], ch340: [0x1a86, 0x7523], cdc: [0x1a86, 0x55d4], jtag: [0x303a, 0x1001] }[type];
+    let pend = [], wait = null, live = false; const P = 64, base = port.open.bind(port);
+    const give = () => { if (wait && pend.length) { const w = wait; wait = null;
+      let b = pend.splice(0, type === 'ftdi' ? (P - 2) * 4 : P * 4);
+      if (type === 'ftdi') { const o = []; for (let i = 0; i < b.length; i += P - 2) o.push(1, 0x60, ...b.slice(i, i + P - 2)); b = o; }
+      w.ok({ status: 'ok', data: new DataView(Uint8Array.from(b).buffer) }); } };
+    const ep = [{ type: 'bulk', direction: 'in', endpointNumber: 1, packetSize: P }, { type: 'bulk', direction: 'out', endpointNumber: 2, packetSize: P }];
+    const isCdc = type === 'cdc' || type === 'jtag';
+    const ifs = isCdc ? [{ interfaceNumber: 0, alternates: [{ interfaceClass: 2, endpoints: [] }] }, { interfaceNumber: 1, alternates: [{ interfaceClass: 10, endpoints: ep }] }] : [{ interfaceNumber: 0, alternates: [{ interfaceClass: 255, endpoints: ep }] }];
+    const conf = { configurationValue: 1, interfaces: ifs };
+    chip.claimed = new Set(); chip.bauds = [];
+    const dev = {
+      vendorId: ids[0], productId: ids[1], opened: false, configuration: conf, configurations: [conf],
+      async open() { this.opened = true; chip.opens++; await base({ baudRate: 0 }); ctrl = { enqueue: (u) => { if (live) { pend.push(...u); give(); } } }; live = true; },
+      async selectConfiguration() {}, async clearHalt() {},
+      async claimInterface(n) { chip.claimed.add(n); },
+      async releaseInterface(n) { chip.claimed.delete(n); },
+      async close() { live = false; this.opened = false; pend = []; wait?.no(new DOMException('cancelled', 'AbortError')); wait = null; await port.close(); },
+      transferIn() { if (wait) throw new Error('two reads at once'); return new Promise((ok, no) => { wait = { ok, no }; give(); }); },
+      async transferOut(n, d) { if (dl) feed(new Uint8Array(d.buffer ?? d, d.byteOffset, d.byteLength)); else chip.sent += new TextDecoder().decode(d); return { status: 'ok' }; },
+      async controlTransferOut({ requestType: t, recipient: r, request: q, value: v, index: x }, data) {
+        const sig = (a, b) => port.setSignals({ dataTerminalReady: !!a, requestToSend: !!b });
+        if (type === 'cp210x') { if (t !== 'vendor' || r !== 'interface') throw new Error('bad'); if (q === 7) await sig(v & 1, v & 2); if (q === 0x1e) chip.bauds.push(new DataView(data.buffer).getUint32(0, true)); }
+        else if (type === 'ftdi') { if (q === 1) await sig(v & 1, v & 2); if (q === 3) chip.bauds.push(Math.round(3e6 / ((v & 0x3fff) + [0, .5, .25, .125, .375, .625, .75, .875][(v >> 14) | ((x & 1) << 2)]))); }
+        else if (isCdc) { if (t !== 'class' || r !== 'interface' || x !== 0) throw new Error('bad'); if (q === 0x22) await sig(v & 1, v & 2); if (q === 0x20) chip.bauds.push(new DataView(data.buffer).getUint32(0, true)); }
+        else if (q === 0xa4) await sig(!(v & 0x20), !(v & 0x40));
+        return { status: 'ok' };
+      },
+    };
+    Object.defineProperty(navigator, 'usb', { value: { granted: false, async getDevices() { return this.granted ? [dev] : []; }, async requestDevice() { this.granted = true; return dev; }, addEventListener() {} } });
+    return;
+  }
   Object.defineProperty(navigator, 'serial', { value: { granted: false, async getPorts() { return this.granted ? [port] : []; }, async requestPort() { this.granted = true; return port; }, addEventListener() {} } });
 })();

@@ -9,20 +9,40 @@ def run(pw, chip, board, build, dark=False):
     p.expose_function('__md5py', lambda s: hashlib.md5(base64.b64decode(s)).hexdigest())
     p.add_init_script(f"window.__CHIP='{chip}'")
     p.add_init_script(path=os.path.join(os.path.dirname(__file__), 'fake-chip.js'))
-    p.goto(URL); p.wait_for_function("document.querySelectorAll('#boardlist option').length>100")
+    p.goto(URL); p.wait_for_function("document.querySelector('#sketch').value"); p.select_option('#sketch','Blink'); p.wait_for_timeout(400); p.wait_for_function("document.querySelectorAll('#boardlist option').length>100")
     # the fake needs md5 in the page
     p.evaluate("window.__md5=(d)=>window.__md5cache")
     p.evaluate("""()=>{const o=window.__md5;window.__md5=(d)=>window.__md5py(btoa(Array.from(d,c=>String.fromCharCode(c)).join('')))}""")
     lab = p.evaluate("f=>[...document.querySelectorAll('#boardlist option')].find(o=>o.value.endsWith('('+f+')')).value", board)
     p.fill('#board', lab); p.dispatch_event('#board', 'change'); p.wait_for_timeout(1500)
     return b, p, errs
+def phone(pw, usb):
+    b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+    c = b.new_context(**pw.devices['Pixel 7']); p = c.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
+    p.expose_function('__md5py', lambda s: hashlib.md5(base64.b64decode(s)).hexdigest())
+    p.add_init_script(f"window.__CHIP='esp32';window.__USB='{usb}';window.__md5=(d)=>window.__md5py(btoa(Array.from(d,c=>String.fromCharCode(c)).join('')))")
+    p.add_init_script(path=os.path.join(os.path.dirname(__file__), 'fake-chip.js'))
+    p.goto(URL); p.wait_for_function("document.querySelectorAll('#boardlist option').length>100&&document.querySelector('#sketch').value"); p.select_option('#sketch', 'Blink')
+    p.evaluate("()=>{const o=[...document.querySelectorAll('#boardlist option')].find(o=>o.value.endsWith('(esp32)'));const i=document.querySelector('#board');i.value=o.value;i.dispatchEvent(new Event('change'))}"); p.wait_for_timeout(1500)
+    done = "document.querySelector('#notice').className&&!document.querySelector('#notice').hidden"
+    for n in (1, 2):
+        p.click('#upload'); p.wait_for_timeout(300); p.wait_for_function(done, timeout=180000); p.wait_for_timeout(800)
+        if 'Uploaded' not in p.inner_text('#notice'): print(p.inner_text('#notice'), p.inner_text('#out')[-1500:], errs); sys.exit(1)
+    got = {x['addr']: base64.b64decode(x['data']) for x in p.evaluate('__chip.writes')}; f = open(TOOLS + '/build/esp32_esp32_esp32/Blink.ino.bin', 'rb').read()
+    assert set(got) == {0x1000, 0x8000, 0xe000, 0x10000} and got[0x10000][:len(f)] == f
+    assert 'Hello from the browser!' in p.inner_text('#mon')
+    p.fill('#sendText', 'ping'); p.press('#sendText', 'Enter'); p.wait_for_timeout(200); assert p.evaluate('__chip.sent') == 'ping\n'
+    p.click('#monBtn'); p.wait_for_timeout(400); assert p.evaluate('__chip.claimed.size') == 0
+    print('phone', usb, 'ok; bauds', p.evaluate('__chip.bauds'), 'width', p.evaluate('document.documentElement.scrollWidth'), errs)
+    if SHOT and usb == 'cp210x': p.evaluate('scrollTo(0,0)'); p.screenshot(path=f'{SHOT}/phone.png')
+    b.close()
 def main():
     with sync_playwright() as pw:
         for chip, board, fq in (('esp8266', 'nodemcuv2', 'esp8266_esp8266_nodemcuv2'), ('esp32', 'esp32', 'esp32_esp32_esp32')):
             b, p, errs = run(pw, chip, board, fq, dark=chip == 'esp32')
             t = time.time(); p.click('#upload')
             p.wait_for_function("document.querySelector('#notice').className&&!document.querySelector('#notice').hidden", timeout=180000)
-            print(chip, round(time.time() - t, 1), 's', p.inner_text('#notice'))
+            assert p.is_hidden('#browser'); print(chip, round(time.time() - t, 1), 's', p.inner_text('#notice'))
             p.wait_for_timeout(1200)
             w = p.evaluate("window.__chip"); d = f'{TOOLS}/build/{fq}'
             want = {0: d + '/Blink.ino.bin'} if chip == 'esp8266' else {0x1000: d + '/Blink.ino.bootloader.bin', 0x8000: d + '/Blink.ino.partitions.bin', 0xe000: glob.glob(TOOLS + '/data/packages/esp32/hardware/esp32/*/tools/partitions/boot_app0.bin')[0], 0x10000: d + '/Blink.ino.bin'}
@@ -45,4 +65,5 @@ def main():
                 if SHOT: p.screenshot(path=f'{SHOT}/error.png')
                 p.evaluate("()=>{document.querySelector('.CodeMirror').CodeMirror.undo()}"); p.wait_for_timeout(1500)
             print('  page errors:', errs); b.close()
+        for usb in ('cp210x', 'ftdi', 'cdc', 'jtag', 'ch340'): phone(pw, usb)
 main()

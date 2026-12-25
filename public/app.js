@@ -1,5 +1,6 @@
 // WebFlash page: editor, compile requests, USB flashing and the serial monitor.
-import { ESPLoader, Transport, WebUSBSerialPort } from '/vendor/esptool.js';
+import { ESPLoader, Transport } from '/vendor/esptool.js';
+import { requestUsb, knownUsb } from '/usb.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -140,6 +141,7 @@ const actions = {
   },
   download() { const f = sketch.files[current]; saveAs(f.name, f.doc.getValue()); },
   bin() { if (!lastBuild) throw new Error('Nothing has been built yet. Press Check code first.'); const p = lastBuild.parts.at(-1); saveAs(p.name.replace('.ino', ''), p.data); },
+  async zip() { await save(); const r = await fetch('/api/sketches.zip'); if (!r.ok || r.headers.get('content-type') !== 'application/zip') throw asleep(); saveAs('webflash-sketches.zip', await r.blob()); },
   async backup() { await save(); notice('Backing up…'); await api('backup', {}); notice('Your sketches are saved in the GitHub repository.', 'good'); },
   async delete() {
     if (!await ask({ title: `Delete ${sketch.name}?`, text: 'This removes the sketch from the online machine.', yes: 'Delete' })) return;
@@ -244,29 +246,34 @@ async function build() {
 
 // ---------- USB ----------
 let port = null, direct = false, flashing = false;
+const android = /Android/i.test(navigator.userAgent);
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const useDirect = !!navigator.usb && (android || !navigator.serial); // Android phones rarely offer USB boards through Web Serial
+const noUsb = () => apple
+  ? 'iPhones and iPads don’t let any browser reach a USB board, Chrome included. You can write and check code here, then upload from an Android phone or a computer.'
+  : `This browser can’t reach USB, so it can only check code. Open this page in ${android ? 'Chrome' : 'Chrome or Edge'} to upload.`;
 const usbName = (p) => {
   const i = p.getInfo?.() || {}, v = i.usbVendorId;
   const n = { 0x1a86: 'CH340 / WCH', 0x10c4: 'CP210x', 0x0403: 'FTDI', 0x303a: 'Espressif native USB', 0x067b: 'Prolific' }[v];
   return n || (v ? 'USB ' + v.toString(16) : 'serial port');
 };
 function setPort(p, d = false) { port = p; direct = d; $('portState').textContent = p ? `Connected through ${usbName(p)}${d ? ', no driver' : ''}` : 'No board connected yet'; }
-const cancelled = (e) => e.name === 'NotFoundError' ? new Error('No port was chosen. If the list was empty: use a USB cable that carries data, try another socket, or try “CH340 without a driver” at the bottom.') : e;
+const cancelled = (e) => e.name === 'NotFoundError' ? new Error('No port was chosen. If the list was empty: use a USB cable that carries data, try another socket, or try “USB without a driver” at the bottom.') : e;
 async function pickPort() {
-  if (!navigator.serial) {
-    if (navigator.usb) return pickDirect();
-    throw new Error('This browser cannot use USB. Open this page in Chrome, Edge or Opera on a computer.');
-  }
+  if (useDirect) return pickDirect();
+  if (!navigator.serial) throw new Error(noUsb());
   try { const p = await navigator.serial.requestPort(); await stopMonitor(); setPort(p); } catch (e) { throw cancelled(e); }
 }
 async function pickDirect() {
-  if (!navigator.usb) throw new Error('This browser cannot use USB directly. Use Chrome or Edge.');
-  try { const p = await WebUSBSerialPort.requestPort(); await stopMonitor(); setPort(p, true); } catch (e) { throw cancelled(e); }
+  if (!navigator.usb) throw new Error('This browser cannot reach USB without a driver. Use Chrome or Edge.');
+  try { const p = await requestUsb(); await stopMonitor(); setPort(p, true); } catch (e) { throw cancelled(e); }
 }
 async function havePort() {
   if (port) return;
-  const known = navigator.serial ? await navigator.serial.getPorts() : [];
-  if (known.length === 1) setPort(known[0]); else await pickPort();
+  const known = useDirect ? await knownUsb() : navigator.serial ? await navigator.serial.getPorts() : [];
+  if (known.length === 1) setPort(known[0], useDirect); else await pickPort();
 }
+navigator.usb?.addEventListener('disconnect', (e) => { const d = port?.device || port?.usbDevice; if (direct && d === e.device && !flashing) { stopMonitor(); setPort(null); } });
 navigator.serial?.addEventListener('disconnect', (e) => { if (!direct && e.target === port && !flashing) { stopMonitor(); setPort(null); } });
 $('pick').onclick = guard(async () => { await pickPort(); notice(''); });
 $('pickUsb').onclick = guard(async () => { await pickDirect(); notice(''); });
@@ -275,6 +282,7 @@ const family = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '').match(/^(esp8266
 async function withLoader(job) {
   await stopMonitor();
   flashing = true;
+  const awake = await navigator.wakeLock?.request('screen').catch(() => null); // a sleeping phone would cut the upload
   const transport = new Transport(port, false);
   let partial = '';
   const terminal = {
@@ -294,6 +302,7 @@ async function withLoader(job) {
     finally { await loader.after('hard_reset').catch(() => {}); }
   } finally {
     await transport.disconnect().catch(() => {});
+    awake?.release().catch(() => {});
     flashing = false;
   }
 }
@@ -358,7 +367,7 @@ async function startMonitor(afterUpload = false) {
     catch (e) {
       if (!afterUpload || i > 11) throw new Error('The serial port could not be opened. Unplug the board, plug it back in and try again.');
       await sleep(400); // boards with native USB drop off the bus while they restart
-      const same = !direct && navigator.serial ? (await navigator.serial.getPorts()).filter((p) => p.getInfo().usbVendorId === port.getInfo().usbVendorId) : [];
+      const same = (direct ? await knownUsb() : await navigator.serial.getPorts()).filter((p) => p.getInfo().usbVendorId === port.getInfo().usbVendorId);
       if (same.length === 1) port = same[0];
     }
   }
@@ -435,6 +444,8 @@ async function watchSetup() {
     await sleep(3000);
   }
 }
-if (!navigator.serial && !navigator.usb) fail(new Error('This browser cannot use USB, so it can only check code. Open this page in Chrome or Edge to upload.'));
+$('browser').hidden = !!(navigator.serial || navigator.usb);
+$('browser').textContent = noUsb();
+$('pickUsb').hidden = useDirect || !navigator.usb;
 guard(() => loadList(prefs.get('sketch')))();
 guard(watchSetup)();

@@ -22,12 +22,17 @@
     <button role="menuitem" data-do="rename">Rename sketch</button>
     <button role="menuitem" data-do="download">Download this file</button>
     <button role="menuitem" data-do="bin">Download last build (.bin)</button>
-    <button role="menuitem" data-do="backup">Back up all sketches to GitHub</button>
+    <button role="menuitem" data-do="zip">Download all sketches (.zip)</button>
+    <button role="menuitem" data-do="backup">Back up to my private GitHub repository</button>
     <button role="menuitem" data-do="delete">Delete sketch</button>
   </div>
   <button id="libsBtn">Libraries</button>
   <span id="saved" role="status"></span>
+  <span class="gap"></span>
+  <a href="https://github.com/Stefannnn1234/WebFlash/issues" target="_blank" rel="noopener">Report a problem</a>
 </header>
+
+<div id="browser" hidden></div>
 
 <section id="bar">
   <label class="grow">Board
@@ -77,7 +82,7 @@
 <footer>
   <span id="portState">No board connected yet</span>
   <button id="pick">Choose USB port</button>
-  <button id="pickUsb">CH340 without a driver</button>
+  <button id="pickUsb">USB without a driver</button>
   <span class="gap"></span>
   <label>Upload speed <select id="speed"><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></label>
   <label class="chk"><input type="checkbox" id="erase"> Erase whole chip first</label>

@@ -1,0 +1,15 @@
+name: Something doesn't work
+description: Report a problem with WebFlash
+body:
+  - type: input
+    id: board
+    attributes: { label: Board, placeholder: NodeMCU ESP8266 }
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes: { label: Browser and computer, placeholder: Chrome on Windows 11 }
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes: { label: What happened, description: Paste the text from the Output panel. Remove WiFi passwords first. }
+    validations: { required: true }

@@ -3,6 +3,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -12,7 +13,7 @@ const SKETCHES = process.env.WEBFLASH_SKETCHES || path.join(ROOT, 'sketches');
 const PORT = +process.env.PORT || 8080;
 const CLI = path.join(TOOLS, 'arduino-cli');
 const NM = path.join(ROOT, 'node_modules');
-fs.mkdirSync(SKETCHES, { recursive: true });
+if (!fs.existsSync(SKETCHES) || !fs.readdirSync(SKETCHES).length) fs.cpSync(path.join(ROOT, 'examples'), SKETCHES, { recursive: true });
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,60}$/;
 const FILE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,60}\.(ino|h|hpp|c|cpp|S)$/;
@@ -166,10 +167,37 @@ async function compile(body, res) {
   } finally { busy = false; }
 }
 
-// ---------- backup to GitHub ----------
+// ---------- backups ----------
+// A plain zip of every sketch, stored without compression.
+function zipSketches() {
+  const local = [], central = []; let at = 0;
+  for (const s of listSketches()) for (const f of readSketch(s).files) {
+    const name = Buffer.from(`${s}/${f.name}`), data = Buffer.from(f.text), h = Buffer.alloc(26);
+    h.writeUInt16LE(20, 0); h.writeUInt16LE(0x0800, 2); h.writeUInt16LE(0x21, 8); // version, UTF-8 names, 1980-01-01
+    h.writeUInt32LE(crc32(data), 10); h.writeUInt32LE(data.length, 14); h.writeUInt32LE(data.length, 18); h.writeUInt16LE(name.length, 22);
+    const tail = Buffer.alloc(14); tail.writeUInt32LE(at, 10);
+    central.push(Buffer.from('PK\x01\x02\x14\x00', 'latin1'), h, tail, name);
+    const piece = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), h, name, data]);
+    local.push(piece); at += piece.length;
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 0, 'latin1');
+  end.writeUInt16LE(central.length / 4, 8); end.writeUInt16LE(central.length / 4, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...local, dir, end]);
+}
+// Sketches often hold WiFi passwords, so they are only ever pushed to a repository known to be private.
+async function repoIsPrivate() {
+  const token = process.env.GITHUB_TOKEN, repo = process.env.GITHUB_REPOSITORY;
+  if (!token || !repo) return false;
+  try {
+    const r = await fetch('https://api.github.com/repos/' + repo, { headers: { authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) });
+    return r.ok && (await r.json()).private === true;
+  } catch { return false; }
+}
 async function backup() {
   const git = (...a) => run('git', a, { cwd: ROOT });
-  await git('add', '-A', '--', 'sketches');
+  need(await repoIsPrivate(), 'Nothing was uploaded: this repository is public, or WebFlash could not check that it is private. In a public one, everyone could read your sketches and any WiFi passwords in them. Use File, Download all sketches instead.');
+  await git('add', '-A', '-f', '--', 'sketches');
   if ((await git('diff', '--cached', '--quiet', '--', 'sketches')).code !== 0) {
     const c = await git('commit', '-m', 'Save sketches', '--', 'sketches');
     need(c.code === 0, (c.err || c.out).trim());
@@ -179,9 +207,9 @@ async function backup() {
 }
 
 // ---------- http ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const STATIC = {
-  '/': 'public/index.html', '/app.js': 'public/app.js', '/style.css': 'public/style.css', '/icon.svg': 'public/icon.svg',
+  '/': 'public/index.html', '/app.js': 'public/app.js', '/usb.js': 'public/usb.js', '/style.css': 'public/style.css', '/icon.svg': 'public/icon.svg', '/petch.woff2': 'docs/fonts/chakra-petch-700.woff2',
 };
 const VENDOR = {
   '/vendor/esptool.js': 'esptool-js/bundle.js',
@@ -214,6 +242,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/status') return json({ esp8266: ready('esp8266'), esp32: ready('esp32'), running: setup.running, error: setup.error, log: setup.log.slice(-60), codespace: process.env.CODESPACE_NAME || '' });
       if (p === '/api/boards') return json(await boards());
       if (p === '/api/board') return json(await details(url.searchParams.get('fqbn') || ''));
+      if (p === '/api/sketches.zip') { res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store' }); return res.end(zipSketches()); }
       if (p === '/api/sketches') return json(listSketches());
       if (p === '/api/sketch') return json(readSketch(url.searchParams.get('name')));
       if (p === '/api/libs') {
